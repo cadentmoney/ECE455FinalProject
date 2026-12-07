@@ -37,7 +37,7 @@ end
 xlabel('Time [s]');
 
 %% Figure 2: path overlay at the fast speed, error magnified
-k = 200;                                         % magnification
+k = 5;                                         % magnification
 figure(2); hold on;
 plot(R(end,1).geo.pts(1,:)/mm, R(end,1).geo.pts(2,:)/mm, 'k', 'LineWidth', 1.5);
 for j = find(~strcmp(ctrls, 'ff'))

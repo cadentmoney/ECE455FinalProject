@@ -2,6 +2,10 @@
 % Needs analysis/results/test_matrix.mat (run_test_matrix) and
 % analysis/results/feed_sweep.mat (run_feed_sweep). PNGs are written to
 % analysis/results/figs.
+
+run_test_matrix;
+run_feed_sweep;
+
 clear all; clc; close all;
 setup_paths;
 root = fileparts(mfilename('fullpath'));
@@ -15,36 +19,68 @@ lbl = struct('ff','Feedforward only','pid','Independent PID','ccc','PID + CCC');
 col = struct('ff',[0.6 0.6 0.6],'pid',[0.85 0.33 0.10],'ccc',[0 0.45 0.74]);
 pick = @(c,t,v) Res(strcmp({Res.ctrl},c) & strcmp({Res.traj},t) & abs([Res.feed]-v) < 1e-9);
 
-%% Figure 1: path overlays at the fast speed (contour error magnified)
-k = 30;
-figure(1); set(gcf, 'Position', [50 50 1400 320]);
-for it = 1:numel(Tr)
-    subplot(1, numel(Tr), it); hold on;
-    R0 = pick('pid', Tr{it}, V(end));
-    is3 = any(abs(R0.geo.pts(3,:)) > 0);
-    if is3
-        plot3(R0.geo.pts(1,:)/mm, R0.geo.pts(2,:)/mm, R0.geo.pts(3,:)/mm, 'k', 'LineWidth', 1.5);
-    else
-        plot(R0.geo.pts(1,:)/mm, R0.geo.pts(2,:)/mm, 'k', 'LineWidth', 1.5);
-    end
-    for c = FB
-        R  = pick(c{1}, Tr{it}, V(end));
-        pm = (R.p + R.ec) - k*R.ec;                % path point minus k*error
-        if is3
-            plot3(pm(1,:)/mm, pm(2,:)/mm, pm(3,:)/mm, 'Color', col.(c{1}), 'LineWidth', 1.5);
-        else
-            plot(pm(1,:)/mm, pm(2,:)/mm, 'Color', col.(c{1}), 'LineWidth', 1.5);
+%% Figure 1: path overlays, 3 speeds x 2 magnifications = 6 figures
+% Figures 11-16, saved as fig1_path_overlays_<speed>_<mag>x.png.
+% The plotted curve is the path point minus mag*(contour error), i.e. the
+% deviation from the path scaled by mag. mag = 1 is the true geometry (the
+% deviations are tens of microns, so the curves sit on top of the path).
+spd_names = {'slow', 'medium', 'fast'};
+mags      = [1 30];
+fig_n     = 10;
+fig1_size = [1500 420];   % window [width height] in pixels for the Figure 1 set
+fig1_top  = 0.80;         % top edge of the panels (incl. their titles) as a fraction of window height;
+                          % lower it to leave more room for the overall title
+for iv = 1:numel(V)
+    for im = 1:numel(mags)
+        k = mags(im);
+        fig_n = fig_n + 1;
+        figure(fig_n); clf; set(gcf, 'Position', [50 50 fig1_size]);
+        ax = zeros(1, numel(Tr));
+        for it = 1:numel(Tr)
+            ax(it) = subplot(1, numel(Tr), it); hold on;
+            R0 = pick('pid', Tr{it}, V(iv));
+            is3 = any(abs(R0.geo.pts(3,:)) > 0);
+            if is3
+                plot3(R0.geo.pts(1,:)/mm, R0.geo.pts(2,:)/mm, R0.geo.pts(3,:)/mm, 'k', 'LineWidth', 1.5);
+            else
+                plot(R0.geo.pts(1,:)/mm, R0.geo.pts(2,:)/mm, 'k', 'LineWidth', 1.5);
+            end
+            for c = FB
+                R  = pick(c{1}, Tr{it}, V(iv));
+                pm = (R.p + R.ec) - k*R.ec;            % path point minus k*error
+                if is3
+                    plot3(pm(1,:)/mm, pm(2,:)/mm, pm(3,:)/mm, 'Color', col.(c{1}), 'LineWidth', 1.5);
+                else
+                    plot(pm(1,:)/mm, pm(2,:)/mm, 'Color', col.(c{1}), 'LineWidth', 1.5);
+                end
+            end
+            if is3, view(35, 25); zlabel('Z [mm]'); end
+            axis equal; grid on; xlabel('X [mm]'); ylabel('Y [mm]');
+            title(Tr{it}); set(gca, 'FontSize', 12);
         end
+        % Keep the panels below fig1_top so they cannot touch the overall title.
+        % MATLAB: OuterPosition (includes each panel's title and tick labels);
+        % plain 'Position' is ignored there when 'axis equal' is on.
+        % Octave: shrink 'Position' instead (OuterPosition over-shrinks there).
+        nT = numel(Tr);
+        for it = 1:nT
+            if exist('OCTAVE_VERSION', 'builtin') == 0
+                set(ax(it), 'OuterPosition', [(it-1)/nT, 0.02, 1/nT, fig1_top - 0.02]);
+            else
+                p = get(ax(it), 'Position');
+                p(4) = max(fig1_top - p(2), 0.1);
+                set(ax(it), 'Position', p);
+            end
+        end
+        legend({'path', lbl.pid, lbl.ccc}, 'Location', 'southoutside');
+        annotation('textbox', [0 0.92 1 0.08], 'String', ...
+            sprintf('Path overlays, %s speed (%.0f mm/s), contour error magnified x%d', ...
+                    spd_names{iv}, V(iv)/mm, k), ...
+            'EdgeColor', 'none', 'HorizontalAlignment', 'center', 'FontSize', 12);
+        print(fig_n, fullfile(figd, sprintf('fig1_path_overlays_%s_%dx.png', spd_names{iv}, k)), ...
+              '-dpng', '-r150');
     end
-    if is3, view(35, 25); zlabel('Z [mm]'); end
-    axis equal; grid on; xlabel('X [mm]'); ylabel('Y [mm]');
-    title(Tr{it}); set(gca, 'FontSize', 12);
 end
-legend({'path', lbl.pid, lbl.ccc}, 'Location', 'southoutside');
-annotation('textbox', [0 0.92 1 0.08], 'String', ...
-    sprintf('Path overlays at %.0f mm/s, contour error magnified x%d', V(end)/mm, k), ...
-    'EdgeColor', 'none', 'HorizontalAlignment', 'center', 'FontSize', 12);
-print(1, fullfile(figd, 'fig1_path_overlays.png'), '-dpng', '-r150');
 
 %% Figure 2: contour error vs time at the fast speed
 figure(2); set(gcf, 'Position', [50 50 1000 800]);
